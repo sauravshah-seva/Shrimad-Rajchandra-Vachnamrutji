@@ -545,7 +545,7 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
     <p class="om">ૐ</p>
     <p class="st">અહો!<br>સર્વોત્કૃષ્ટ શાંત રસમય સન્માર્ગ</p>
     <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસપ્રધાન<br>માર્ગના મૂળ સર્વજ્ઞદેવ</p>
-    <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસ સુપ્રતીત<br>કરાવ્યો એવા પરમ કૃપાળુ<br>સદગુરુદેવ</p>
+    <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસ સુપ્રતીત<br>કરાવ્યો એવા પરમ કૃપાળુ<br>સદ્ગુરુદેવ</p>
     <p class="st">આ વિશ્વમાં સર્વકાળ તમે<br>જયવંત વર્તો, જયવંત વર્તો</p>
     <button type="button" class="btn" id="enterLib">Enter Library</button>
   </div>
@@ -1422,7 +1422,7 @@ $('upForm').onsubmit = async e => {
     let ch = chapters.find(c => c.id == tid), folder, up = async (p, f, o) => { const r = await sb.storage.from(B).upload(p, f, o); if (r.error) throw r.error; };
     const trs = ch ? tracksOf(ch, true) : [];
     if (!ch) {
-      if (!$('cTitle').value) throw new Error('Please enter a title.');
+      if (!$('cTitle').value.trim() && !$('cTitleGu').value.trim()) throw new Error('Please enter a title (English or Gujarati). To add files to a chapter that already exists, choose it in the "Add to" list instead of "A new entry in the index".');
       folder = crypto.randomUUID();
     } else {
       folder = trs.length ? trs[0].audio_path.split('/')[0] : 'node-' + ch.id;
@@ -1437,7 +1437,7 @@ $('upForm').onsubmit = async e => {
     if (!ch) {
       const pid = +$('parent').value || null, sib = kids(pid);
       const pos = $('cPos').value ? +$('cPos').value : (sib.length ? Math.max(...sib.map(x => x.position)) + 1 : 1);
-      const r = await sb.from('chapters').insert({ title: $('cTitle').value, position: pos, parent_id: pid, audio_path: null, title_gu: $('cTitleGu').value || null, chapter_no: $('cNo').value.trim() || null }).select().single();
+      const r = await sb.from('chapters').insert({ title: $('cTitle').value.trim() || $('cTitleGu').value.trim(), position: pos, parent_id: pid, audio_path: null, title_gu: $('cTitleGu').value || null, chapter_no: $('cNo').value.trim() || null }).select().single();
       if (r.error) throw r.error; ch = r.data;
     } else if (aps.length && trs.length && !trs[0].id) {
       /* chapter still has its old single audio: move it into the tracks list as track 1 */
