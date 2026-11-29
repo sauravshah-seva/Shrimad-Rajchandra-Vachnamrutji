@@ -1848,8 +1848,9 @@ function askConfirm({ title, lines, ok, danger }) {
   });
 }
 
-/* the add / edit form shown inside the tree */
-function treeFormEl(mode, ch, parentId) {
+/* the add / edit form shown inside the tree.
+   "Where" decides the position inside the level: at the beginning, at the end, or right after a chosen entry. */
+function treeFormEl(mode, ch, parentId, after) {
   const isEdit = mode === 'edit', lab = (t, el, wide) => h('label', { className: wide ? 'wide' : '' }, t, el);
   const cno = h('input', { type: 'text', value: isEdit ? ch.chapter_no || '' : '', placeholder: 'e.g. 12' });
   const pgn = h('input', { type: 'text', value: isEdit ? ch.page_no || '' : '', placeholder: 'e.g. 12-15' });
@@ -1863,6 +1864,20 @@ function treeFormEl(mode, ch, parentId) {
       ...flat().filter(x => !bad.has(x.c.id) && x.d + ht <= MAXD).map(x => h('option', { value: x.c.id, textContent: pad(x.d) + ttl(x.c) })));
     par.value = ch.parent_id || '';
   }
+  /* the Where list is rebuilt for whichever level the entry will sit in */
+  const place = h('select', { ariaLabel: 'Position in the index' });
+  const fillPlace = (pid, keep, want) => {
+    const selfId = isEdit ? ch.id : null;
+    place.replaceChildren(
+      ...(keep ? [h('option', { value: 'keep', textContent: 'Keep where it is' })] : []),
+      h('option', { value: 'start', textContent: 'At the beginning of this level' }),
+      h('option', { value: 'end', textContent: 'At the end of this level (bottom)' }),
+      ...kids(pid).filter(x => x.id !== selfId).map(x => h('option', { value: String(x.id), textContent: 'Right after: ' + ttl(x) })));
+    place.value = want; if (place.value !== want) place.value = keep ? 'keep' : 'end';
+  };
+  fillPlace(isEdit ? ch.parent_id || null : parentId, isEdit, isEdit ? 'keep' : (after != null ? String(after) : 'end'));
+  if (par) par.onchange = () => { const np = +par.value || null; const same = np === (ch.parent_id || null); fillPlace(np, same, same ? 'keep' : 'end'); };
+
   const err = h('span', { className: 'tfe', role: 'status' });
   const saveBtn = h('button', { type: 'submit', className: 'btn sm', textContent: isEdit ? 'Save changes' : 'Add entry' });
   const closeForm = () => { treeForm = null; renderRows(); };
@@ -1871,24 +1886,33 @@ function treeFormEl(mode, ch, parentId) {
     if (!title) { err.textContent = 'Please enter a name (English or Gujarati).'; return; }
     const vals = { title, title_gu: tg.value.trim() || null, chapter_no: cno.value.trim() || null, page_no: pgn.value.trim() || null };
     saveBtn.disabled = true; err.textContent = 'Saving...';
-    const nextPos = pid => { const sib = kids(pid); return sib.length ? Math.max(...sib.map(x => x.position)) + 1 : 1; };
-    let r;
-    if (isEdit) {
-      const np = +par.value || null;
-      if (np !== (ch.parent_id || null)) { vals.parent_id = np; vals.position = nextPos(np); treeOpen.add(np); }
-      r = await sb.from('chapters').update(vals).eq('id', ch.id);
-    } else {
-      Object.assign(vals, { parent_id: parentId, position: nextPos(parentId), audio_path: null });
-      r = await sb.from('chapters').insert(vals);
-    }
+    const tp = isEdit ? (+par.value || null) : parentId, where = place.value;
+    const others = kids(tp).filter(x => !isEdit || x.id !== ch.id);
+    let idx = where === 'start' ? 0 : where === 'end' ? others.length : others.findIndex(x => String(x.id) === where) + 1;
+    idx = Math.max(0, Math.min(idx, others.length));
+    const keepPlace = isEdit && where === 'keep';
+    /* everyone below the new spot moves down one; renumber the level 1, 2, 3... */
+    const shifts = keepPlace ? [] : others.map((c, k) => ({ c, pos: k + (k >= idx ? 2 : 1) })).filter(x => x.c.position !== x.pos);
+    if (!keepPlace) vals.position = idx + 1;
+    if (isEdit && tp !== (ch.parent_id || null)) { vals.parent_id = tp; if (tp) treeOpen.add(tp); }
+    const sh = await Promise.all(shifts.map(x => sb.from('chapters').update({ position: x.pos }).eq('id', x.c.id)));
+    const bad = sh.find(x => x.error);
+    if (bad) { saveBtn.disabled = false; err.textContent = 'Could not make room: ' + bad.error.message; return; }
+    let r, newId = null;
+    if (isEdit) r = await sb.from('chapters').update(vals).eq('id', ch.id);
+    else { Object.assign(vals, { parent_id: parentId, audio_path: null }); r = await sb.from('chapters').insert(vals).select('id').single(); newId = r.data && r.data.id; }
     if (r.error) { saveBtn.disabled = false; err.textContent = dbHint(r.error); return; }
     if (!isEdit && parentId) treeOpen.add(parentId);
-    treeForm = again ? { mode: 'add', parent: parentId } : null;
+    /* "Save and add another": the next one goes right after this one (or stays at the end) */
+    treeForm = again ? { mode: 'add', parent: parentId, after: where === 'end' ? null : (newId || null) } : null;
     await loadChapters(); say2(isEdit ? 'Saved.' : 'Added.');
   };
   const f = h('form', { className: 'tform', onsubmit: e => { e.preventDefault(); run(false); } },
-    h('div', { className: 'tfh', textContent: isEdit ? 'Edit this entry' : parentId ? `Add a sub-entry under "${ttl(chapters.find(c => c.id === parentId))}"` : 'Add a top-level entry' }),
-    h('div', { className: 'tg' }, lab('Chapter no.', cno), lab('Page no.', pgn), lab('English name', ti), lab('Gujarati name', tg), par ? lab('Parent', par, true) : ''),
+    h('div', { className: 'tfh', textContent: isEdit ? 'Edit this entry'
+      : after != null ? `Add a new entry after "${ttl(chapters.find(c => c.id === after) || {})}"`
+      : parentId ? `Add a sub-entry under "${ttl(chapters.find(c => c.id === parentId))}"` : 'Add a top-level entry' }),
+    h('div', { className: 'tg' }, lab('Chapter no.', cno), lab('Page no.', pgn), lab('English name', ti), lab('Gujarati name', tg),
+      par ? lab('Parent', par, true) : '', lab('Where', place, true)),
     h('div', { className: 'tfa' }, saveBtn,
       isEdit ? '' : h('button', { type: 'button', className: 'link', textContent: 'Save and add another', onclick: () => run(true) }),
       h('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: closeForm }), err));
@@ -1949,7 +1973,8 @@ function treeNodeEl(ch, d, forceOpen) {
     h('span', { className: 'tmeta', textContent: meta }),
     h('span', { className: 'tact' },
       act('Edit', () => { treeForm = { mode: 'edit', id: ch.id }; renderRows(); }),
-      d < MAXD ? act('+ Sub-entry', () => { treeForm = { mode: 'add', parent: ch.id }; treeOpen.add(ch.id); renderRows(); }) : h('span'),
+      act('+ Add below', () => { treeForm = { mode: 'add', parent: ch.parent_id || null, after: ch.id }; renderRows(); }, { title: 'Add a new entry right after this one, at the same level' }),
+      d < MAXD ? act('+ Sub-entry', () => { treeForm = { mode: 'add', parent: ch.id, after: null }; treeOpen.add(ch.id); renderRows(); }, { title: 'Add an entry inside this one' }) : h('span'),
       act('Pages & audio', () => openTiming(ch)),
       act('Add files', () => { tab('up'); $('target').value = String(ch.id); syncTarget(); }, { title: 'Upload audio or page images into this entry' }),
       act('\u2191', () => moveNode(ch, -1), { off: si <= 0, title: 'Move up' }),
@@ -1965,7 +1990,7 @@ function renderRows() {
   const box = $('rows'), q = treeSearch.trim().toLowerCase();
   const out = [];
   const formWrap = (el, d) => { const w = h('div', { className: 'tnode' }, el); w.style.setProperty('--d', d); return w; };
-  if (treeForm && treeForm.mode === 'add' && treeForm.parent == null) out.push(formWrap(treeFormEl('add', null, null), 1));
+  if (treeForm && treeForm.mode === 'add' && treeForm.parent == null && treeForm.after == null) out.push(formWrap(treeFormEl('add', null, null, null), 1));
   if (!chapters.length) { if (!out.length) out.push(h('p', { className: 'empty', textContent: 'No entries yet. Click "+ Add top-level entry" to start the index.' })); return box.replaceChildren(...out); }
   let keep = null;
   if (q) {
@@ -1978,14 +2003,15 @@ function renderRows() {
     if (keep && !keep.has(ch.id)) return;
     const node = treeNodeEl(ch, d, !!keep);
     if (treeForm && treeForm.mode === 'edit' && treeForm.id === ch.id) node.append(treeFormEl('edit', ch, ch.parent_id));
-    if (treeForm && treeForm.mode === 'add' && treeForm.parent === ch.id) node.append(treeFormEl('add', null, ch.id));
+    if (treeForm && treeForm.mode === 'add' && treeForm.after == null && treeForm.parent === ch.id) node.append(treeFormEl('add', null, ch.id, null));
+    if (treeForm && treeForm.mode === 'add' && treeForm.after === ch.id) node.append(treeFormEl('add', null, treeForm.parent, ch.id));
     out.push(node);
     if (kids(ch.id).length && (keep || treeOpen.has(ch.id))) walk(ch.id, d + 1);
   });
   walk(null, 1);
   box.replaceChildren(...out);
 }
-$('treeAdd').onclick = () => { treeForm = { mode: 'add', parent: null }; renderRows(); };
+$('treeAdd').onclick = () => { treeForm = { mode: 'add', parent: null, after: null }; renderRows(); };
 $('treeQ').oninput = e => { treeSearch = e.target.value; renderRows(); };
 $('treeExp').onclick = () => { chapters.forEach(c => { if (kids(c.id).length) treeOpen.add(c.id); }); renderRows(); };
 $('treeCol').onclick = () => { treeOpen.clear(); renderRows(); };
