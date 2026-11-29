@@ -119,13 +119,16 @@ textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line)
 .tact .link{font-size:.84rem;padding:4px 0}
 .tact .link:disabled{opacity:.3;cursor:default}
 .tact .del{color:#b3261e}
-.tform{margin:2px 0 12px 0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:#fbfaf6}
-.tform .tfh{font-weight:500;margin-bottom:12px}
-.tform .tg{display:grid;grid-template-columns:110px 130px minmax(0,1fr) minmax(0,1fr);gap:12px 14px}
-.tform .tg .wide{grid-column:1/-1}
-.tform .tfa{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-top:14px}
+.tform{display:block;margin:4px 0 14px calc((var(--d,1) - 1) * -24px);padding:20px 22px 18px;max-width:760px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 10px 30px -18px rgba(28,30,58,.35)}
+.tform .tfh{font:500 1.05rem Inter,sans-serif;color:var(--ink);margin-bottom:6px;overflow-wrap:anywhere}
+.tform .tfs{margin:18px 0 8px;font:500 .72rem Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.tform .tg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 18px}
+.tform .tg.sm{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.tform label{min-width:0}
+.tform input,.tform select{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:1rem;color:var(--ink)}
+.tform input:focus,.tform select:focus{border-color:var(--gold);outline:0;box-shadow:0 0 0 3px rgba(194,165,102,.2)}
+.tform .tfa{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .tform .tfe{color:#b3261e;font-size:.88rem}
-@media(max-width:700px){.tform .tg{grid-template-columns:1fr 1fr}.tform .tg label:nth-child(n+3){grid-column:1/-1}.tact{margin-left:36px}}
 .mdl .btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
 .mdl .acts2.top{margin-top:16px}
 /* email preview window (admin) */
@@ -1911,8 +1914,12 @@ function treeFormEl(mode, ch, parentId, after) {
     h('div', { className: 'tfh', textContent: isEdit ? 'Edit this entry'
       : after != null ? `Add a new entry after "${ttl(chapters.find(c => c.id === after) || {})}"`
       : parentId ? `Add a sub-entry under "${ttl(chapters.find(c => c.id === parentId))}"` : 'Add a top-level entry' }),
-    h('div', { className: 'tg' }, lab('Chapter no.', cno), lab('Page no.', pgn), lab('English name', ti), lab('Gujarati name', tg),
-      par ? lab('Parent', par, true) : '', lab('Where', place, true)),
+    h('div', { className: 'tfs', textContent: 'Names' }),
+    h('div', { className: 'tg' }, lab('English name', ti), lab('Gujarati name', tg)),
+    h('div', { className: 'tfs', textContent: 'In the book' }),
+    h('div', { className: 'tg sm' }, lab('Chapter no.', cno), lab('Page no.', pgn)),
+    h('div', { className: 'tfs', textContent: 'Place in the index' }),
+    h('div', { className: 'tg' }, par ? lab('Parent', par) : '', lab('Where', place)),
     h('div', { className: 'tfa' }, saveBtn,
       isEdit ? '' : h('button', { type: 'button', className: 'link', textContent: 'Save and add another', onclick: () => run(true) }),
       h('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: closeForm }), err));
