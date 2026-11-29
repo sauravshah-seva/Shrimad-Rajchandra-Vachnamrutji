@@ -101,6 +101,33 @@ textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line)
 /* set-new-password page (opened from the reset email) */
 #reset,#phonereq{min-height:60vh;display:grid;place-items:center;text-align:center;padding:40px 0}
 #reset h1,#phonereq h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin-bottom:12px}
+/* index tree (admin) */
+.tbar{align-items:center;gap:10px 20px}
+#treeQ{flex:1;min-width:180px;max-width:320px}
+.btn.sm{padding:9px 20px;font-size:.85rem}
+.tnode{margin-left:calc((var(--d,1) - 1) * 24px);border-bottom:1px solid var(--line)}
+.tnode.on{background:#fbfaf6}
+.tnr{display:flex;align-items:center;gap:8px;padding:8px 0;flex-wrap:wrap}
+.tgl{flex:none;width:28px;height:28px;border:0;background:none;color:var(--mute);cursor:pointer;border-radius:8px;font-size:.95rem;padding:0}
+.tgl:hover{background:#f3efe3;color:var(--gold)}
+.tgl.sp{visibility:hidden}
+.tno{flex:none;min-width:2.4em;color:var(--gold);font-weight:500}
+.tti{flex:1 1 220px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 1rem Inter,'Noto Serif Gujarati',serif}
+.tti small{display:block;color:var(--mute);font:300 .78rem Inter,sans-serif;overflow:hidden;text-overflow:ellipsis}
+.tmeta{flex:none;color:var(--mute);font-size:.8rem;white-space:nowrap}
+.tact{display:flex;flex-wrap:wrap;gap:0 14px;margin-left:auto;align-items:center}
+.tact .link{font-size:.84rem;padding:4px 0}
+.tact .link:disabled{opacity:.3;cursor:default}
+.tact .del{color:#b3261e}
+.tform{margin:2px 0 12px 0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:#fbfaf6}
+.tform .tfh{font-weight:500;margin-bottom:12px}
+.tform .tg{display:grid;grid-template-columns:110px 130px minmax(0,1fr) minmax(0,1fr);gap:12px 14px}
+.tform .tg .wide{grid-column:1/-1}
+.tform .tfa{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-top:14px}
+.tform .tfe{color:#b3261e;font-size:.88rem}
+@media(max-width:700px){.tform .tg{grid-template-columns:1fr 1fr}.tform .tg label:nth-child(n+3){grid-column:1/-1}.tact{margin-left:36px}}
+.mdl .btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+.mdl .acts2.top{margin-top:16px}
 /* email preview window (admin) */
 .mdl{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;background:rgba(20,22,45,.55)}
 .mdl .box{background:#fff;border-radius:18px;width:100%;max-width:620px;max-height:92vh;overflow:auto;padding:22px 24px;box-shadow:0 30px 70px -20px rgba(0,0,0,.55)}
@@ -579,7 +606,7 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
   <div class="bar"><i id="barfill" style="width:0"></i></div>
   <div class="tabs" id="tabs">
     <button class="link" data-t="up">Upload</button>
-    <button class="link" data-t="ch">Chapters</button>
+    <button class="link" data-t="ch">Index</button>
     <button class="link" data-t="mem">Members</button>
     <button class="link" data-t="act">Activity</button>
     <button class="link" data-t="msg" id="tabMsg">Messages</button>
@@ -603,7 +630,14 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
       <div class="msg" id="upMsg" role="status"></div>
     </form>
   </div>
-  <div class="pane wide hidden" id="p-ch"><input type="file" id="fT" accept="audio/*" multiple class="hidden"><div class="msg" id="trkMsg" role="status"></div><div class="actbar"><button type="button" class="link" id="fillGu">Fill all empty Gujarati names automatically</button></div><div id="timing" class="hidden"></div><div id="rows"></div></div>
+  <div class="pane wide hidden" id="p-ch"><input type="file" id="fT" accept="audio/*" multiple class="hidden"><div class="msg" id="trkMsg" role="status"></div><div class="actbar tbar">
+    <button type="button" class="btn sm" id="treeAdd">+ Add top-level entry</button>
+    <input type="search" id="treeQ" placeholder="Search the index..." aria-label="Search the index" autocomplete="off">
+    <button type="button" class="link" id="treeExp">Expand all</button>
+    <button type="button" class="link" id="treeCol">Collapse all</button>
+    <button type="button" class="link" id="fillGu">Fill all empty Gujarati names automatically</button>
+  </div>
+  <p class="meta" style="margin:0 0 14px">Open a level with the arrow. Every entry has <b>Edit</b>, <b>+ Sub-entry</b>, <b>Pages &amp; audio</b>, <b>Add files</b>, move up/down, <b>Notify</b> and <b>Delete</b>.</p><div id="timing" class="hidden"></div><div id="rows"></div></div>
   <div class="pane wide hidden" id="p-mem"><div class="tw"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Joined</th><th>Last seen</th><th>Access</th><th>Role</th></tr></thead><tbody id="mrows"></tbody></table></div></div>
   <div class="pane wide hidden" id="p-msg">
     <div class="actbar"><label>Show<select id="msgFilter"><option value="">All</option><option value="new" selected>New</option><option value="read">Read</option><option value="resolved">Resolved</option></select></label></div>
@@ -1793,45 +1827,168 @@ async function notifyMembers(ch, btn) {
 }
 
 /* ---------- admin: chapters ---------- */
-function renderRows() {
-  const box = $('rows');
-  if (!chapters.length) return box.replaceChildren(h('p', { className: 'empty', textContent: 'No entries yet.' }));
-  box.replaceChildren(...flat().map(({ c: ch, d }) => {
-    const pos = h('input', { type: 'text', value: ch.position, inputMode: 'numeric', ariaLabel: 'Position', title: 'Order in the list (1, 2, 3...)' });
-    const ti = h('input', { type: 'text', value: ch.title, ariaLabel: 'English name', placeholder: 'English name' });
-    const tg = h('input', { type: 'text', className: 'gu', value: ch.title_gu || '', ariaLabel: 'Gujarati name', placeholder: 'Gujarati name (automatic)' });
-    autoGu(ti, tg);
-    const bad = new Set([ch.id, ...desc(ch).map(x => x.id)]), ht = heightOf(ch);
-    const par = h('select', { ariaLabel: 'Parent' }, h('option', { value: '', textContent: 'Top level' }),
-      ...flat().filter(x => !bad.has(x.c.id) && x.d + ht <= MAXD).map(x => h('option', { value: x.c.id, textContent: pad(x.d) + x.c.title })));
-    par.value = ch.parent_id || '';
-    const pgn = h('input', { type: 'text', value: ch.page_no || '', ariaLabel: 'Page number', placeholder: 'Page no.', title: 'Page number in the printed book, for example 12 or 12-15' });
-    const cno = h('input', { type: 'text', value: ch.chapter_no || '', ariaLabel: 'Chapter number', placeholder: 'Chapter no.', title: 'Chapter number as printed in the book, for example 12 or 3.4' });
-    const save = h('button', { className: 'link', textContent: 'Save', onclick: async () => {
-      const r = await sb.from('chapters').update({ title: ti.value, title_gu: tg.value || null, position: +pos.value, parent_id: +par.value || null, page_no: pgn.value.trim() || null, chapter_no: cno.value.trim() || null }).eq('id', ch.id);
-      if (r.error) alert(r.error.message + (/chapter_no/.test(r.error.message) ? '\n\nRun once in the Supabase SQL editor:\nalter table chapters add column if not exists chapter_no text;' : /page_no/.test(r.error.message) ? '\n\nRun once in the Supabase SQL editor:\nalter table chapters add column if not exists page_no text;' : '')); loadChapters();
-    } });
-    const tim = h('button', { className: 'link', textContent: 'Pages & audio', onclick: () => openTiming(ch) });
-    const add = d < MAXD ? h('button', { className: 'link', textContent: '+ Sub', onclick: () => {
-      tab('up'); $('target').value = ''; syncTarget(); $('parent').value = ch.id; $('cNo').focus();
-    } }) : h('span');
-    const del = h('button', { className: 'link', textContent: 'Delete', onclick: async () => {
-      const all = [ch, ...desc(ch)], n = all.length - 1, ids = all.map(x => x.id);
-      if (!confirm(`Delete "${ch.title}"${n ? ` and its ${n} sub-section(s)` : ''}, with all audio and pages?`)) return;
-      const { data: pg } = await sb.from('pages').select('image_path').in('chapter_id', ids);
-      const { data: tk } = await sb.from('tracks').select('audio_path').in('chapter_id', ids);
-      const files = [...new Set([...all.map(x => x.audio_path).filter(Boolean), ...(tk || []).map(x => x.audio_path), ...(pg || []).map(p => p.image_path)])];
-      if (files.length) await sb.storage.from(B).remove(files);
-      await sb.from('tracks').delete().in('chapter_id', ids);
-      await sb.from('chapters').delete().eq('id', ch.id); await loadChapters(); loadStats();
-    } });
-    const nf = h('button', { className: 'link', textContent: ch.announced_at ? 'Notified \u2713' : 'Notify members',
-      title: ch.announced_at ? 'Announced on ' + new Date(ch.announced_at).toLocaleDateString() + '. Click to send again.' : 'Email all members about this chapter',
-      onclick: () => notifyMembers(ch, nf) });
-    const row = h('div', { className: 'row' }, pos, cno, ti, tg, par, pgn, save, tim, add, nf, del);
-    row.style.marginLeft = (d - 1) * 22 + 'px'; return row;
-  }));
+/* ---------- admin: index tree (add, edit, move and delete at every level) ---------- */
+let treeForm = null, treeSearch = '';
+const treeOpen = new Set();
+const say2 = t => { const m = $('trkMsg'); m.textContent = t; m.scrollIntoView({ block: 'nearest' }); };
+const dbHint = e => e.message + (/chapter_no/.test(e.message) ? '\n\nRun once in the Supabase SQL editor:\nalter table chapters add column if not exists chapter_no text;'
+  : /page_no/.test(e.message) ? '\n\nRun once in the Supabase SQL editor:\nalter table chapters add column if not exists page_no text;' : '');
+
+/* a small confirmation window; resolves true or false */
+function askConfirm({ title, lines, ok, danger }) {
+  return new Promise(res => {
+    const prev = document.activeElement;
+    const done = v => { document.removeEventListener('keydown', onKey); mdl.remove(); if (prev && prev.focus) prev.focus(); res(v); };
+    const onKey = e => { if (e.key === 'Escape') done(false); };
+    const cancel = h('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => done(false) });
+    const yes = h('button', { type: 'button', className: 'btn' + (danger ? ' danger' : ''), textContent: ok, onclick: () => done(true) });
+    const mdl = h('div', { className: 'mdl', role: 'dialog', ariaModal: 'true', ariaLabel: title, onclick: e => { if (e.target === mdl) done(false); } },
+      h('div', { className: 'box' }, h('h3', { textContent: title }), ...lines.map(t => h('p', { className: 'kv', textContent: t })), h('div', { className: 'acts2 top' }, cancel, yes)));
+    document.addEventListener('keydown', onKey); document.body.append(mdl); cancel.focus();
+  });
 }
+
+/* the add / edit form shown inside the tree */
+function treeFormEl(mode, ch, parentId) {
+  const isEdit = mode === 'edit', lab = (t, el, wide) => h('label', { className: wide ? 'wide' : '' }, t, el);
+  const cno = h('input', { type: 'text', value: isEdit ? ch.chapter_no || '' : '', placeholder: 'e.g. 12' });
+  const pgn = h('input', { type: 'text', value: isEdit ? ch.page_no || '' : '', placeholder: 'e.g. 12-15' });
+  const ti = h('input', { type: 'text', value: isEdit ? ch.title : '', placeholder: 'English name' });
+  const tg = h('input', { type: 'text', className: 'gu', value: isEdit ? ch.title_gu || '' : '', placeholder: 'Gujarati name (automatic)' });
+  autoGu(ti, tg);
+  let par = null;
+  if (isEdit) {
+    const bad = new Set([ch.id, ...desc(ch).map(x => x.id)]), ht = heightOf(ch);
+    par = h('select', {}, h('option', { value: '', textContent: 'Top level' }),
+      ...flat().filter(x => !bad.has(x.c.id) && x.d + ht <= MAXD).map(x => h('option', { value: x.c.id, textContent: pad(x.d) + ttl(x.c) })));
+    par.value = ch.parent_id || '';
+  }
+  const err = h('span', { className: 'tfe', role: 'status' });
+  const saveBtn = h('button', { type: 'submit', className: 'btn sm', textContent: isEdit ? 'Save changes' : 'Add entry' });
+  const closeForm = () => { treeForm = null; renderRows(); };
+  const run = async again => {
+    const title = ti.value.trim() || tg.value.trim();
+    if (!title) { err.textContent = 'Please enter a name (English or Gujarati).'; return; }
+    const vals = { title, title_gu: tg.value.trim() || null, chapter_no: cno.value.trim() || null, page_no: pgn.value.trim() || null };
+    saveBtn.disabled = true; err.textContent = 'Saving...';
+    const nextPos = pid => { const sib = kids(pid); return sib.length ? Math.max(...sib.map(x => x.position)) + 1 : 1; };
+    let r;
+    if (isEdit) {
+      const np = +par.value || null;
+      if (np !== (ch.parent_id || null)) { vals.parent_id = np; vals.position = nextPos(np); treeOpen.add(np); }
+      r = await sb.from('chapters').update(vals).eq('id', ch.id);
+    } else {
+      Object.assign(vals, { parent_id: parentId, position: nextPos(parentId), audio_path: null });
+      r = await sb.from('chapters').insert(vals);
+    }
+    if (r.error) { saveBtn.disabled = false; err.textContent = dbHint(r.error); return; }
+    if (!isEdit && parentId) treeOpen.add(parentId);
+    treeForm = again ? { mode: 'add', parent: parentId } : null;
+    await loadChapters(); say2(isEdit ? 'Saved.' : 'Added.');
+  };
+  const f = h('form', { className: 'tform', onsubmit: e => { e.preventDefault(); run(false); } },
+    h('div', { className: 'tfh', textContent: isEdit ? 'Edit this entry' : parentId ? `Add a sub-entry under "${ttl(chapters.find(c => c.id === parentId))}"` : 'Add a top-level entry' }),
+    h('div', { className: 'tg' }, lab('Chapter no.', cno), lab('Page no.', pgn), lab('English name', ti), lab('Gujarati name', tg), par ? lab('Parent', par, true) : ''),
+    h('div', { className: 'tfa' }, saveBtn,
+      isEdit ? '' : h('button', { type: 'button', className: 'link', textContent: 'Save and add another', onclick: () => run(true) }),
+      h('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: closeForm }), err));
+  setTimeout(() => ti.focus(), 0);
+  return f;
+}
+
+/* swap an entry with the one above or below it (same level) */
+async function moveNode(ch, dir) {
+  const sib = kids(ch.parent_id), i = sib.findIndex(x => x.id === ch.id), j = i + dir;
+  if (i < 0 || j < 0 || j >= sib.length) return;
+  [sib[i], sib[j]] = [sib[j], sib[i]];
+  const ups = sib.map((c, k) => ({ c, pos: k + 1 })).filter(x => x.c.position !== x.pos);
+  const rs = await Promise.all(ups.map(x => sb.from('chapters').update({ position: x.pos }).eq('id', x.c.id)));
+  const bad = rs.find(r => r.error);
+  if (bad) return say2('Could not move: ' + bad.error.message);
+  await loadChapters();
+}
+
+/* delete an entry with everything under it, after showing exactly what goes */
+async function deleteNode(ch) {
+  const all = [ch, ...desc(ch)], ids = all.map(x => x.id), n = all.length - 1;
+  const trN = tracksAll.filter(x => ids.includes(x.chapter_id)).length;
+  const pc = await sb.from('pages').select('chapter_id', { count: 'exact', head: true }).in('chapter_id', ids);
+  const lines = [`"${ttl(ch)}" will be permanently deleted.`];
+  if (n) lines.push(`This also deletes its ${n} sub-entr${n === 1 ? 'y' : 'ies'}.`);
+  lines.push(`Audio files removed: ${trN}. Page images removed: ${pc.error ? 'unknown' : (pc.count == null ? 0 : pc.count)}. Members' bookmarks and saved places in these entries go too. This cannot be undone.`);
+  if (!await askConfirm({ title: 'Delete this entry?', lines, ok: n ? `Delete it and ${n} sub-entr${n === 1 ? 'y' : 'ies'}` : 'Delete entry', danger: true })) return;
+  say2('Deleting...');
+  const { data: pg } = await sb.from('pages').select('image_path').in('chapter_id', ids);
+  const { data: tk } = await sb.from('tracks').select('audio_path').in('chapter_id', ids);
+  const files = [...new Set([...all.map(x => x.audio_path).filter(Boolean), ...(tk || []).map(x => x.audio_path), ...(pg || []).map(p => p.image_path)])];
+  if (files.length) await sb.storage.from(B).remove(files);
+  await sb.from('tracks').delete().in('chapter_id', ids);
+  const r = await sb.from('chapters').delete().in('id', ids);
+  if (r.error) return say2('Could not delete: ' + r.error.message);
+  ids.forEach(i => treeOpen.delete(i));
+  if (treeForm && (ids.includes(treeForm.id) || ids.includes(treeForm.parent))) treeForm = null;
+  await loadChapters(); if (typeof loadStats === 'function') loadStats();
+  say2(`Deleted "${ttl(ch)}"${n ? ` and ${n} sub-entr${n === 1 ? 'y' : 'ies'}` : ''}.`);
+}
+
+function treeNodeEl(ch, d, forceOpen) {
+  const k = kids(ch.id), trs = tracksOf(ch, true), hid = trs.filter(x => x.visible === false).length;
+  const open = forceOpen || treeOpen.has(ch.id), sib = kids(ch.parent_id), si = sib.findIndex(x => x.id === ch.id);
+  const tgl = k.length
+    ? h('button', { type: 'button', className: 'tgl', textContent: open ? '\u25BE' : '\u25B8', ariaLabel: (open ? 'Collapse ' : 'Expand ') + ttl(ch), ariaExpanded: String(!!open),
+        onclick: () => { if (open) treeOpen.delete(ch.id); else treeOpen.add(ch.id); renderRows(); } })
+    : h('span', { className: 'tgl sp' });
+  const meta = [pgLabel(ch), trs.length ? `${trs.length} track${trs.length === 1 ? '' : 's'}` : '', hid ? `${hid} hidden` : '', k.length ? `${k.length} sub` : ''].filter(Boolean).join(' \u00B7 ');
+  const nf = h('button', { type: 'button', className: 'link', textContent: ch.announced_at ? 'Notified \u2713' : 'Notify',
+    title: ch.announced_at ? 'Announced on ' + new Date(ch.announced_at).toLocaleDateString() + '. Click to send again.' : 'Email all members about this entry',
+    onclick: () => notifyMembers(ch, nf) });
+  const act = (txt, fn, o = {}) => h('button', { type: 'button', className: 'link' + (o.cls ? ' ' + o.cls : ''), textContent: txt, title: o.title || '', disabled: !!o.off, onclick: fn });
+  const row = h('div', { className: 'tnr' }, tgl,
+    h('span', { className: 'tno', textContent: ch.chapter_no ? ch.chapter_no + (/[.)]$/.test(ch.chapter_no) ? '' : '.') : '' }),
+    h('span', { className: 'tti', title: ttl(ch) }, ttl(ch), ch.title_gu && ch.title && ch.title !== ch.title_gu ? h('small', { textContent: ch.title }) : ''),
+    h('span', { className: 'tmeta', textContent: meta }),
+    h('span', { className: 'tact' },
+      act('Edit', () => { treeForm = { mode: 'edit', id: ch.id }; renderRows(); }),
+      d < MAXD ? act('+ Sub-entry', () => { treeForm = { mode: 'add', parent: ch.id }; treeOpen.add(ch.id); renderRows(); }) : h('span'),
+      act('Pages & audio', () => openTiming(ch)),
+      act('Add files', () => { tab('up'); $('target').value = String(ch.id); syncTarget(); }, { title: 'Upload audio or page images into this entry' }),
+      act('\u2191', () => moveNode(ch, -1), { off: si <= 0, title: 'Move up' }),
+      act('\u2193', () => moveNode(ch, 1), { off: si < 0 || si >= sib.length - 1, title: 'Move down' }),
+      nf,
+      act('Delete', () => deleteNode(ch), { cls: 'del' })));
+  const w = h('div', { className: 'tnode' + (treeForm && treeForm.mode === 'edit' && treeForm.id === ch.id ? ' on' : '') }, row);
+  w.style.setProperty('--d', d);
+  return w;
+}
+
+function renderRows() {
+  const box = $('rows'), q = treeSearch.trim().toLowerCase();
+  const out = [];
+  const formWrap = (el, d) => { const w = h('div', { className: 'tnode' }, el); w.style.setProperty('--d', d); return w; };
+  if (treeForm && treeForm.mode === 'add' && treeForm.parent == null) out.push(formWrap(treeFormEl('add', null, null), 1));
+  if (!chapters.length) { if (!out.length) out.push(h('p', { className: 'empty', textContent: 'No entries yet. Click "+ Add top-level entry" to start the index.' })); return box.replaceChildren(...out); }
+  let keep = null;
+  if (q) {
+    keep = new Set();
+    chapters.filter(c => [c.title, c.title_gu, c.chapter_no, c.page_no].some(v => String(v || '').toLowerCase().includes(q)))
+      .forEach(c => { for (let x = c; x; x = chapters.find(k => k.id === x.parent_id)) keep.add(x.id); });
+    if (!keep.size) out.push(h('p', { className: 'empty', textContent: 'Nothing matches your search.' }));
+  }
+  const walk = (pid, d) => kids(pid).forEach(ch => {
+    if (keep && !keep.has(ch.id)) return;
+    const node = treeNodeEl(ch, d, !!keep);
+    if (treeForm && treeForm.mode === 'edit' && treeForm.id === ch.id) node.append(treeFormEl('edit', ch, ch.parent_id));
+    if (treeForm && treeForm.mode === 'add' && treeForm.parent === ch.id) node.append(treeFormEl('add', null, ch.id));
+    out.push(node);
+    if (kids(ch.id).length && (keep || treeOpen.has(ch.id))) walk(ch.id, d + 1);
+  });
+  walk(null, 1);
+  box.replaceChildren(...out);
+}
+$('treeAdd').onclick = () => { treeForm = { mode: 'add', parent: null }; renderRows(); };
+$('treeQ').oninput = e => { treeSearch = e.target.value; renderRows(); };
+$('treeExp').onclick = () => { chapters.forEach(c => { if (kids(c.id).length) treeOpen.add(c.id); }); renderRows(); };
+$('treeCol').onclick = () => { treeOpen.clear(); renderRows(); };
 
 /* ---------- admin: activity report ---------- */
 let actCsv = [];
