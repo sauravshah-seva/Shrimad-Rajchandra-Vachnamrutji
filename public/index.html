@@ -101,6 +101,11 @@ textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line)
 /* set-new-password page (opened from the reset email) */
 #reset,#phonereq{min-height:60vh;display:grid;place-items:center;text-align:center;padding:40px 0}
 #reset h1,#phonereq h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin-bottom:12px}
+/* sortable table headers */
+.sortb{background:none;border:0;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;text-align:left}
+.sortb:hover{color:var(--gold)}
+th[aria-sort="ascending"] .sortb::after{content:" \25B2";font-size:.7em;color:var(--gold)}
+th[aria-sort="descending"] .sortb::after{content:" \25BC";font-size:.7em;color:var(--gold)}
 /* index tree (admin) */
 .tbar{align-items:center;gap:10px 20px}
 #treeQ{flex:1;min-width:180px;max-width:320px}
@@ -649,12 +654,27 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
   </div>
   <div class="pane wide hidden" id="p-act">
     <div class="actbar">
-      <label>Period<select id="actRange"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></label>
+      <label>Period<select id="actRange"><option value="1">Last 1 day</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></label>
       <button type="button" class="link" id="actCsv">Download CSV</button>
     </div>
     <div class="msg" id="actMsg" role="status"></div>
     <h3>Members</h3>
-    <div class="tw"><table><thead><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Chapters opened</th><th>Time listened</th><th>Last active</th></tr></thead><tbody id="arows"></tbody></table></div>
+    <div class="actbar tbar">
+      <input type="search" id="actQ" placeholder="Search name, email or phone..." aria-label="Search members" autocomplete="off">
+      <label>Show<select id="actFilter">
+        <option value="all">All members</option><option value="active">Active in this period</option><option value="inactive">Not active in this period</option>
+        <option value="listened">Listened to audio</option><option value="notlistened">Opened chapters but did not listen</option></select></label>
+      <label>Sort by<select id="actSort"></select></label>
+    </div>
+    <div class="meta" id="actCount" role="status" style="margin:0 0 8px"></div>
+    <div class="tw"><table><thead><tr id="actHead">
+      <th aria-sort="none"><button type="button" class="sortb" data-k="name">Name</button></th>
+      <th aria-sort="none"><button type="button" class="sortb" data-k="phone">Phone</button></th>
+      <th aria-sort="none"><button type="button" class="sortb" data-k="visits">Visits</button></th>
+      <th aria-sort="none"><button type="button" class="sortb" data-k="ch">Chapters opened</button></th>
+      <th aria-sort="none"><button type="button" class="sortb" data-k="sec">Time listened</button></th>
+      <th aria-sort="none"><button type="button" class="sortb" data-k="last">Last active</button></th>
+    </tr></thead><tbody id="arows"></tbody></table></div>
     <h3>Most listened chapters</h3>
     <div class="tw"><table><thead><tr><th>Chapter</th><th>Members</th><th>Times opened</th><th>Time listened</th></tr></thead><tbody id="acrows"></tbody></table></div>
     <h3>Recent activity (latest 100)</h3>
@@ -2051,14 +2071,11 @@ async function loadActivity() {
     if (r.event === 'listen') u.sec += r.seconds || 0;
     if (!u.last || r.created_at > u.last) u.last = r.created_at;
   });
-  const people = (pr.data || []).map(p => {
+  actPeople = (pr.data || []).map(p => {
     const u = by[p.id] || { visits: 0, ch: new Set(), sec: 0, last: null };
-    return { p, u, last: u.last || p.last_seen || null };
-  }).sort((a, b) => String(b.last || '').localeCompare(String(a.last || '')));
-  $('arows').replaceChildren(...people.map(({ p, u, last }) => h('tr', {},
-    h('td', { textContent: p.full_name || p.email || '-' }), h('td', { textContent: p.phone || '-' }),
-    h('td', { textContent: u.visits }), h('td', { textContent: u.ch.size }), h('td', { textContent: fmtDur(u.sec) }),
-    h('td', { textContent: last ? new Date(last).toLocaleString() : '-' }))));
+    return { p, u, last: u.last || p.last_seen || null, active: !!by[p.id] };
+  });
+  renderActMembers();
   /* per chapter */
   const cs = {};
   rows.forEach(r => {
@@ -2076,10 +2093,51 @@ async function loadActivity() {
   $('alog').replaceChildren(...rows.slice(0, 100).map(r => h('tr', {},
     h('td', { textContent: new Date(r.created_at).toLocaleString() }), h('td', { textContent: who[r.user_id] || '-' }),
     h('td', { textContent: r.event === 'login' ? 'Signed in' : r.event === 'open' ? 'Opened: ' + chName(r.chapter_id) : 'Listened ' + fmtDur(r.seconds) + ': ' + chName(r.chapter_id) }))));
-  actCsv = [['Name', 'Email', 'Phone', 'Visits', 'Different chapters opened', 'Minutes listened', 'Last active'],
-    ...people.map(({ p, u, last }) => [p.full_name || '', p.email || '', p.phone || '', u.visits, u.ch.size, Math.round(u.sec / 60), last ? new Date(last).toLocaleString() : ''])];
-  msg.textContent = `${rows.length} events ${days ? 'in the last ' + days + ' days' : 'in total'}.` + (rows.length >= 20000 ? ' Showing the newest 20,000.' : '');
+  msg.textContent = `${rows.length} events ${days === 1 ? 'in the last day' : days ? 'in the last ' + days + ' days' : 'in total'}.` + (rows.length >= 20000 ? ' Showing the newest 20,000.' : '');
 }
+/* members table: search, filter and sort (the CSV download follows what is shown) */
+let actPeople = [], actSort = { key: 'last', dir: -1 };
+const ACT_SORT = {
+  last:   { label: 'Last active',     asc: 'oldest first',  desc: 'newest first', get: x => x.last },
+  name:   { label: 'Name',            asc: 'A to Z',        desc: 'Z to A',       get: x => (x.p.full_name || x.p.email || '').toLowerCase() },
+  visits: { label: 'Visits',          asc: 'fewest first',  desc: 'most first',   get: x => x.u.visits },
+  ch:     { label: 'Chapters opened', asc: 'fewest first',  desc: 'most first',   get: x => x.u.ch.size },
+  sec:    { label: 'Time listened',   asc: 'least first',   desc: 'most first',   get: x => x.u.sec },
+  phone:  { label: 'Phone',           asc: 'low to high',   desc: 'high to low',  get: x => x.p.phone || '' }
+};
+const ACT_FILTER = { all: () => true, active: x => x.active, inactive: x => !x.active, listened: x => x.u.sec > 0, notlistened: x => x.u.ch.size > 0 && x.u.sec === 0 };
+$('actSort').replaceChildren(...Object.entries(ACT_SORT).flatMap(([k, o]) => [[k, -1, o.desc], [k, 1, o.asc]].map(([kk, d, t]) => h('option', { value: kk + ':' + d, textContent: `${o.label}: ${t}` }))));
+function syncActSort() {
+  $('actSort').value = actSort.key + ':' + actSort.dir;
+  document.querySelectorAll('#actHead th').forEach(th => th.setAttribute('aria-sort', th.firstChild.dataset.k === actSort.key ? (actSort.dir > 0 ? 'ascending' : 'descending') : 'none'));
+}
+function renderActMembers() {
+  const q = $('actQ').value.trim().toLowerCase(), dg = q.replace(/\D/g, '');
+  const keep = ACT_FILTER[$('actFilter').value] || ACT_FILTER.all;
+  const nil = v => v == null || v === '';
+  const get = ACT_SORT[actSort.key].get;
+  const list = actPeople.filter(x => keep(x) && (!q || (x.p.full_name || '').toLowerCase().includes(q) || (x.p.email || '').toLowerCase().includes(q) || (dg.length >= 3 && (x.p.phone || '').replace(/\D/g, '').includes(dg))))
+    .sort((a, b) => { const va = get(a), vb = get(b); if (nil(va) && nil(vb)) return 0; if (nil(va)) return 1; if (nil(vb)) return -1;
+      return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * actSort.dir; });   /* empty values always go last */
+  syncActSort();
+  $('actCount').textContent = `Showing ${list.length} of ${actPeople.length} member${actPeople.length === 1 ? '' : 's'}.`;
+  $('arows').replaceChildren(...(list.length ? list.map(({ p, u, last }) => h('tr', {},
+    h('td', { textContent: p.full_name || p.email || '-' }), h('td', { textContent: p.phone || '-' }),
+    h('td', { textContent: u.visits }), h('td', { textContent: u.ch.size }), h('td', { textContent: fmtDur(u.sec) }),
+    h('td', { textContent: last ? new Date(last).toLocaleString() : '-' })))
+    : [h('tr', {}, h('td', { colSpan: 6, textContent: 'No members match.' }))]));
+  actCsv = [['Name', 'Email', 'Phone', 'Visits', 'Different chapters opened', 'Minutes listened', 'Last active'],
+    ...list.map(({ p, u, last }) => [p.full_name || '', p.email || '', p.phone || '', u.visits, u.ch.size, Math.round(u.sec / 60), last ? new Date(last).toLocaleString() : ''])];
+}
+$('actQ').oninput = renderActMembers;
+$('actFilter').onchange = renderActMembers;
+$('actSort').onchange = e => { const [k, d] = e.target.value.split(':'); actSort = { key: k, dir: +d }; renderActMembers(); };
+$('actHead').onclick = e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const k = b.dataset.k;
+  actSort = { key: k, dir: actSort.key === k ? -actSort.dir : (k === 'name' || k === 'phone' ? 1 : -1) };
+  renderActMembers();
+};
 $('actRange').onchange = loadActivity;
 $('actCsv').onclick = () => {
   if (!actCsv.length) return;
