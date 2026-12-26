@@ -101,6 +101,19 @@ textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line)
 /* set-new-password page (opened from the reset email) */
 #reset,#phonereq{min-height:60vh;display:grid;place-items:center;text-align:center;padding:40px 0}
 #reset h1,#phonereq h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin-bottom:12px}
+/* on-screen Gujarati keyboard */
+.gkbw{margin:12px 0 4px}
+.gkt{font-size:.85rem}
+.gkb{margin-top:8px;padding:12px 14px 6px;max-width:760px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.gkb .gl{margin:2px 0 6px;font:500 .68rem Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.gkb .gg{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.gk{min-width:38px;height:38px;padding:0 9px;border:1px solid var(--line);border-radius:10px;background:#fbfaf6;color:var(--ink);cursor:pointer;font:400 1.15rem 'Noto Sans Gujarati','Noto Serif Gujarati',serif;line-height:1;transition:background .15s,border-color .15s}
+.gk:hover{border-color:var(--gold);background:#f6efd9}
+.gk:active{background:#eadfb9}
+.gk.num{font-size:1.25rem;min-width:42px}
+.gk.wide{min-width:140px;font:400 .85rem Inter,sans-serif;color:var(--mute)}
+.gk.ctl{font:400 .85rem Inter,sans-serif;color:var(--mute)}
+.gk .dc{color:var(--mute);font-size:.8em}
 /* sortable table headers */
 .sortb{background:none;border:0;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;text-align:left}
 .sortb:hover{color:var(--gold)}
@@ -580,7 +593,7 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
     <p class="om">ૐ</p>
     <p class="st">અહો!<br>સર્વોત્કૃષ્ટ શાંત રસમય સન્માર્ગ</p>
     <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસપ્રધાન<br>માર્ગના મૂળ સર્વજ્ઞદેવ</p>
-    <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસ સુપ્રતીત<br>કરાવ્યો એવા પરમ કૃપાળુ<br>સદગુરુદેવ</p>
+    <p class="st">અહો!<br>તે સર્વોત્કૃષ્ટ શાંતરસ સુપ્રતીત<br>કરાવ્યો એવા પરમ કૃપાળુ<br>સદ્ગુરુદેવ</p>
     <p class="st">આ વિશ્વમાં સર્વકાળ તમે<br>જયવંત વર્તો, જયવંત વર્તો</p>
     <button type="button" class="btn" id="enterLib">Enter Library</button>
   </div>
@@ -626,6 +639,7 @@ try{var k=Object.keys(localStorage).some(function(x){return /^sb-.*-auth-token$/
       <div class="namerow" id="nameRow"><label id="noL">Chapter no.<input type="text" id="cNo" placeholder="e.g. 12 or 3.4"></label>
       <label id="titleL">Name (English)<input type="text" id="cTitle" placeholder="Type the name in English"></label>
       <label id="guL">Name (Gujarati) - fills in automatically<input type="text" id="cTitleGu" class="gu" placeholder="Gujarati name appears here"></label></div>
+      <div id="guKbUp"></div>
       <label id="parentL">Place under<select id="parent"></select></label>
       <label id="posL">Position among siblings (blank = at the end)<input type="text" id="cPos" inputmode="numeric"></label>
       <div class="drop" id="dropA" tabindex="0">Drop audio files here, or click to choose (optional)<br><small>Several tracks are allowed. New tracks are added after any existing ones.</small><br><small id="aName"></small></div>
@@ -1424,6 +1438,41 @@ $('fillGu').onclick = async () => {
   await loadChapters();
 };
 
+/* ---------- on-screen Gujarati keyboard for the Gujarati name boxes ---------- */
+let gkbHidden = (() => { try { return localStorage.getItem('gukb') === 'hide'; } catch (e) { return false; } })();
+const GKB_NAMES = { '\u0A82': 'Anusvara (dot above)', '\u0A83': 'Visarga', '\u0A81': 'Chandrabindu', '\u0ACD': 'Halant (joins two letters)', '\u0ABC': 'Nukta', '\u0ABD': 'Avagraha', '\u0AD0': 'Om' };
+const GKB = [
+  ['Numbers', '\u0AE6\u0AE7\u0AE8\u0AE9\u0AEA\u0AEB\u0AEC\u0AED\u0AEE\u0AEF'.split(''), 'num'],
+  ['Vowels', ['અ', 'આ', 'ઇ', 'ઈ', 'ઉ', 'ઊ', 'ઋ', 'ઍ', 'એ', 'ઐ', 'ઑ', 'ઓ', 'ઔ']],
+  ['Vowel signs', ['\u0ABE', '\u0ABF', '\u0AC0', '\u0AC1', '\u0AC2', '\u0AC3', '\u0AC5', '\u0AC7', '\u0AC8', '\u0AC9', '\u0ACB', '\u0ACC'], 'dc'],
+  ['Consonants', ['ક', 'ખ', 'ગ', 'ઘ', 'ઙ', 'ચ', 'છ', 'જ', 'ઝ', 'ઞ', 'ટ', 'ઠ', 'ડ', 'ઢ', 'ણ', 'ત', 'થ', 'દ', 'ધ', 'ન', 'પ', 'ફ', 'બ', 'ભ', 'મ', 'ય', 'ર', 'લ', 'ળ', 'વ', 'શ', 'ષ', 'સ', 'હ', 'ક્ષ', 'ત્ર', 'જ્ઞ', 'શ્ર']],
+  ['Marks', ['\u0A82', '\u0A83', '\u0A81', '\u0ACD', '\u0ABC', '\u0ABD', '\u0AD0'], 'dc'],
+  ['Punctuation', ['.', ',', '-', '(', ')', ':', ';', '?', '!', '/', "'", '"', '\u0964', '\u0965']]
+];
+function gujaratiKeyboard(input) {
+  const edit = fn => { input.focus(); fn(); input.dispatchEvent(new Event('input', { bubbles: true })); };
+  const sel = () => { const a = input.selectionStart == null ? input.value.length : input.selectionStart; return [a, input.selectionEnd == null ? a : input.selectionEnd]; };
+  const put = str => edit(() => { const [a, b] = sel(); input.setRangeText(str, a, b, 'end'); });
+  const back = () => edit(() => { let [a, b] = sel(); if (a === b) { if (!a) return; a--; } input.setRangeText('', a, b, 'end'); });
+  const key = (txt, ins, o = {}) => h('button', { type: 'button', className: 'gk' + (o.cls ? ' ' + o.cls : ''), title: o.title || '', ariaLabel: o.title || 'Gujarati ' + txt,
+    onmousedown: e => e.preventDefault(), onclick: () => ins === '\b' ? back() : put(ins) },
+    ...(o.dc ? [h('span', { className: 'dc', textContent: '\u25CC' }), txt] : [txt]));
+  const panel = h('div', { className: 'gkb', role: 'group', ariaLabel: 'Gujarati keyboard' },
+    ...GKB.flatMap(([name, keys, kind]) => [h('div', { className: 'gl', textContent: name }),
+      h('div', { className: 'gg' }, ...keys.map(k => key(k, k, { cls: kind === 'num' ? 'num' : '', dc: kind === 'dc', title: GKB_NAMES[k] || '' })))]),
+    h('div', { className: 'gg' }, key('Space', ' ', { cls: 'wide', title: 'Space' }), key('\u232B Delete', '\b', { cls: 'ctl', title: 'Delete the letter before the cursor' })));
+  const toggle = h('button', { type: 'button', className: 'link gkt' });
+  const apply = () => {
+    panel.classList.toggle('hidden', gkbHidden);
+    toggle.textContent = gkbHidden ? '\u0A97\u0AC1  Show Gujarati keyboard' : 'Hide Gujarati keyboard';
+    /* while the on-screen keyboard is showing, stop a phone's own keyboard from popping up over it */
+    if (gkbHidden) input.removeAttribute('inputmode'); else input.setAttribute('inputmode', 'none');
+  };
+  toggle.onclick = () => { gkbHidden = !gkbHidden; try { localStorage.setItem('gukb', gkbHidden ? 'hide' : 'show'); } catch (e) {} apply(); };
+  apply();
+  return h('div', { className: 'gkbw' }, toggle, panel);
+}
+
 /* ---------- admin: upload ---------- */
 function renderTarget() {
   const t = $('target'), p = $('parent'), tv = t.value, pv = p.value;
@@ -1438,9 +1487,10 @@ function syncUpBtn() {
   const newEntry = !$('target').value, files = audioFiles.length + imgFiles.length;
   $('upBtn').textContent = files ? 'Upload' : (newEntry ? 'Save' : 'Upload');
 }
-function syncTarget() { const n = !$('target').value; ['nameRow', 'posL', 'parentL'].forEach(i => $(i).classList.toggle('hidden', !n)); syncUpBtn(); }
+function syncTarget() { const n = !$('target').value; ['nameRow', 'guKbUp', 'posL', 'parentL'].forEach(i => $(i).classList.toggle('hidden', !n)); syncUpBtn(); }
 $('target').onchange = syncTarget;
 autoGu($('cTitle'), $('cTitleGu'));
+$('guKbUp').append(gujaratiKeyboard($('cTitleGu')));
 
 function wireDrop(zone, input, onFiles) {
   zone.onclick = () => input.click();
@@ -1936,6 +1986,7 @@ function treeFormEl(mode, ch, parentId, after) {
       : parentId ? `Add a sub-entry under "${ttl(chapters.find(c => c.id === parentId))}"` : 'Add a top-level entry' }),
     h('div', { className: 'tfs', textContent: 'Names' }),
     h('div', { className: 'tg' }, lab('English name', ti), lab('Gujarati name', tg)),
+    gujaratiKeyboard(tg),
     h('div', { className: 'tfs', textContent: 'In the book' }),
     h('div', { className: 'tg sm' }, lab('Chapter no.', cno), lab('Page no.', pgn)),
     h('div', { className: 'tfs', textContent: 'Place in the index' }),
